@@ -188,7 +188,9 @@ request to end names them. `okld note` counts `kal_secret_*` in the interface's
 position (19), and both runners name it when they refuse an image that requires
 it. `examples/secret` imports the five names weakly: its note requires nothing
 for them, it says `secret: not bound` on a runner without the interface, and CI
-puts, reads back and removes a secret through the runner on all four hosts.
+puts, reads back and removes a secret through the runner on all four hosts and
+through the i386 runner built for `i686-linux-musl` (a private session bus with a
+scratch gnome-keyring on Linux; without a bus, `no store`).
 
 ## An image
 
