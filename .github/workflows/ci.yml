@@ -94,6 +94,11 @@ jobs:
             echo "$req"
             grep -q 'openkal.stream' <<<"$req" && ! grep -q 'openkal.net' <<<"$req" \
               || { echo "::error::a weak import made the image require its interface"; exit 1; }
+            # The secret store, imported weakly (0.7.4, openkal 0.26.2).
+            req=$(bash examples/build-image.sh "$arch" "out/$arch/secret.oke" examples/secret/app.c | grep 'requires')
+            echo "$req"
+            ! grep -q 'openkal.secret' <<<"$req" \
+              || { echo "::error::the secret store's weak imports made the image require it"; exit 1; }
             # 6 MiB of frames on the main thread, the runner's on Windows (0.5.2).
             bash examples/build-image.sh "$arch" "out/$arch/stack.oke" examples/stack/app.c
             # The convention's floating-point state at the entry and in a context (0.5.3).
@@ -360,6 +365,28 @@ jobs:
           echo "$out"
           grep -qx "forks: 7" <<<"$out" || { echo "::error::a copy of the program did not end as it ended itself"; exit 1; }
           echo "  ok  a copy of the program ends with its own status"
+      # THE SECRET STORE THROUGH THE RUNNER (0.7.4, openkal 0.26.2): bound where
+      # the implementation provides it, and a round trip through the store of
+      # the run's own --- a private session bus with a scratch gnome-keyring
+      # (openkal-linux's script) on Linux, the runner's keychain or credentials
+      # elsewhere. Without a session bus, the store is not there (9).
+      - name: The secret store, through the runner (0.7.4)
+        run: |
+          set -euo pipefail
+          a='${{ matrix.arch }}'
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq > /dev/null
+            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+            none=$(DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/no-bus" "$OKRUN" "out/$a/secret.oke" | tr -d '\r')
+            echo "$none"
+            test "$none" = 'secret: no store (9)' || { echo "::error::without a session bus: $none"; exit 1; }
+            eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
+          fi
+          out=$(OKRUN_SECRET_WRITES=1 "$OKRUN" "out/$a/secret.oke" | tr -d '\r')
+          echo "$out"
+          test "$out" = 'secret: round trip' || { echo "::error::the secret store through the runner: $out"; exit 1; }
+          echo "  ok  a secret is put, read back and removed through the runner"
       - name: The same bytes
         run: |
           a='${{ matrix.arch }}'
