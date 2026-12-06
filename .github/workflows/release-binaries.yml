@@ -230,7 +230,14 @@ jobs:
           spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.*/include/openkal/secret.h' -type f | sort -V | tail -1)
           test -n "$spec" || { echo "::error::no openkal 0.26 header beside the build"; exit 1; }
           mkdir -p out-secret
-          CPATH="${spec%/openkal/secret.h}" bash examples/build-image.sh "$a" out-secret/secret.oke examples/secret/app.c
+          # The script expands arrays that may be empty under `set -u', which the
+          # bash macOS ships (3.2) refuses: the runner's Homebrew bash builds it.
+          sh=bash
+          if [ "$RUNNER_OS" = macOS ]; then
+            sh=/opt/homebrew/bin/bash
+            [ -x "$sh" ] || { brew install bash > /dev/null; sh="$(brew --prefix)/bin/bash"; }
+          fi
+          CPATH="${spec%/openkal/secret.h}" "$sh" examples/build-image.sh "$a" out-secret/secret.oke examples/secret/app.c
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -qq > /dev/null
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
