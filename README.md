@@ -192,6 +192,19 @@ puts, reads back and removes a secret through the runner on all four hosts and
 through the i386 runner built for `i686-linux-musl` (a private session bus with a
 scratch gnome-keyring on Linux; without a bus, `no store`).
 
+Version 0.7.5 takes openkal-windows 0.23.4 as the runner's default floor on
+Windows, and its binaries are built over openkal-platform 0.32.4, whose group holds
+it. A C library above openkal reads the name servers from `/etc/resolv.conf` and
+its roots from a bundle under `/etc/ssl`, and Windows keeps neither there: an
+image's every name went to 127.0.0.1 and no root was trusted, so a program that
+reached hosts on Linux and macOS reached none on Windows (mcpplibs/openkal#73).
+openkal-windows 0.23.4 supplies `/etc` among the preopens, written from the
+system's name servers, hosts table and trust roots. `examples/names` reads them as
+such a library does --- beneath the supplied directory whose name is the longest
+prefix of the absolute name --- and CI runs it through the runner on all four
+hosts, and through each packaged runner of a release: `names: name servers N,
+roots PATH`.
+
 ## An image
 
 ```sh
@@ -493,6 +506,9 @@ its header and calls it, on openkal and on every other system alike ([docs/bind.
   names no loader refuses the start of an image file as `kal_err_not_program`.
 - libokld's SHA-256, CRC-32, ZIP reader and writer (with ZIP64) and manifest reader hold
   against their vectors and refusals.
+- An image reads name servers from `/etc/resolv.conf` and a bundle of roots under `/etc/ssl`
+  through the runner on all four machines (`examples/names`; on Windows the `/etc`
+  openkal-windows supplies), and through each packaged runner of a release.
 
 ## License
 
