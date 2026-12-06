@@ -666,6 +666,11 @@ jobs:
           (cd tools && mcpp build --release)
           echo "OKLD=$(find "$PWD/target" -path '*bin*' -name okld -type f | head -1)" >> "$GITHUB_ENV"
           printf '\n[target.i686-linux-musl]\nplatform = "openkal-platform@0.31.2"\ntoolchain = "%s"\n' "$LLVM" >> tools/mcpp.toml
+          # 0.7.4 names openkal 0.26.2 and openkal-linux 0.27.4 (openkal.secret),
+          # which no released group holds yet: the platform that will (0.32.2)
+          # holds this release. The build's root states the two above the group.
+          sed -i 's|^openkal-ld  = { path = "../ld" }$|&\nopenkal = { version = "0.26.2", override = true }\nopenkal-linux = { version = "0.27.4", override = true }|' tools/mcpp.toml
+          grep -q '^openkal-linux = { version = "0.27.4", override = true }$' tools/mcpp.toml
           (cd tools && mcpp build --release --target i686-linux-musl)
           okrun=$(find "$PWD/target/i686-linux-musl" -path '*bin*' -name okrun -type f | head -1)
           file "$okrun"
