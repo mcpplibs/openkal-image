@@ -180,6 +180,18 @@ a copy that called exec). A CI job builds okrun for `i686-linux-musl` and runs
 `examples/starts` for i686: the image starts itself, `exits.oke` and a program
 of the system.
 
+Version 0.7.4 binds openkal.secret (openkal 0.26.2): a secret the environment
+keeps for the user, where the implementation provides it (openkal-linux 0.27.4,
+openkal-macos 0.24.3, openkal-windows 0.23.3, the runner's default floors). Its
+four calls that wait for the service are entered as calls that wait, so a
+request to end names them. `okld note` counts `kal_secret_*` in the interface's
+position (19), and both runners name it when they refuse an image that requires
+it. `examples/secret` imports the five names weakly: its note requires nothing
+for them, it says `secret: not bound` on a runner without the interface, and CI
+puts, reads back and removes a secret through the runner on all four hosts and
+through the i386 runner built for `i686-linux-musl` (a private session bus with a
+scratch gnome-keyring on Linux; without a bus, `no store`).
+
 ## An image
 
 ```sh

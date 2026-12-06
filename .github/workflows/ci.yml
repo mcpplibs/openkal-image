@@ -94,6 +94,11 @@ jobs:
             echo "$req"
             grep -q 'openkal.stream' <<<"$req" && ! grep -q 'openkal.net' <<<"$req" \
               || { echo "::error::a weak import made the image require its interface"; exit 1; }
+            # The secret store, imported weakly (0.7.4, openkal 0.26.2).
+            req=$(bash examples/build-image.sh "$arch" "out/$arch/secret.oke" examples/secret/app.c | grep 'requires')
+            echo "$req"
+            ! grep -q 'openkal.secret' <<<"$req" \
+              || { echo "::error::the secret store's weak imports made the image require it"; exit 1; }
             # 6 MiB of frames on the main thread, the runner's on Windows (0.5.2).
             bash examples/build-image.sh "$arch" "out/$arch/stack.oke" examples/stack/app.c
             # The convention's floating-point state at the entry and in a context (0.5.3).
@@ -360,6 +365,28 @@ jobs:
           echo "$out"
           grep -qx "forks: 7" <<<"$out" || { echo "::error::a copy of the program did not end as it ended itself"; exit 1; }
           echo "  ok  a copy of the program ends with its own status"
+      # THE SECRET STORE THROUGH THE RUNNER (0.7.4, openkal 0.26.2): bound where
+      # the implementation provides it, and a round trip through the store of
+      # the run's own --- a private session bus with a scratch gnome-keyring
+      # (openkal-linux's script) on Linux, the runner's keychain or credentials
+      # elsewhere. Without a session bus, the store is not there (9).
+      - name: The secret store, through the runner (0.7.4)
+        run: |
+          set -euo pipefail
+          a='${{ matrix.arch }}'
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq > /dev/null
+            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+            none=$(DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/no-bus" "$OKRUN" "out/$a/secret.oke" | tr -d '\r')
+            echo "$none"
+            test "$none" = 'secret: no store (9)' || { echo "::error::without a session bus: $none"; exit 1; }
+            eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
+          fi
+          out=$(OKRUN_SECRET_WRITES=1 "$OKRUN" "out/$a/secret.oke" | tr -d '\r')
+          echo "$out"
+          test "$out" = 'secret: round trip' || { echo "::error::the secret store through the runner: $out"; exit 1; }
+          echo "  ok  a secret is put, read back and removed through the runner"
       - name: The same bytes
         run: |
           a='${{ matrix.arch }}'
@@ -639,6 +666,12 @@ jobs:
           (cd tools && mcpp build --release)
           echo "OKLD=$(find "$PWD/target" -path '*bin*' -name okld -type f | head -1)" >> "$GITHUB_ENV"
           printf '\n[target.i686-linux-musl]\nplatform = "openkal-platform@0.31.2"\ntoolchain = "%s"\n' "$LLVM" >> tools/mcpp.toml
+          # 0.7.4 names openkal 0.26.2 and openkal-linux 0.27.4 (openkal.secret),
+          # which no released group holds yet: the group that will, openkal-platform
+          # 0.32.2, holds this release. A group binds every version taken from the
+          # index, and not a development tree: the two are their tagged trees,
+          # overriding for every member of the workspace.
+          printf '\n[workspace.dependencies]\nopenkal = { git = "https://github.com/mcpplibs/openkal.git", tag = "0.26.2", override = true }\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", tag = "0.27.4", override = true }\n' >> mcpp.toml
           (cd tools && mcpp build --release --target i686-linux-musl)
           okrun=$(find "$PWD/target/i686-linux-musl" -path '*bin*' -name okrun -type f | head -1)
           file "$okrun"
@@ -658,6 +691,29 @@ jobs:
           grep -qx "starts: itself 7" <<<"$out" && grep -qx "starts: ok" <<<"$out" \
             || { echo "::error::an i386 image's start of an image, or of a program of the system"; exit 1; }
           echo "  ok  an i386 image starts itself, exits.oke and a program of the system"
+      # THE SECRET STORE THROUGH THE i386 RUNNER (0.7.4): the five names bound in
+      # i386's convention, over openkal-linux's Secret Service client built for
+      # thirty-two bits --- no session bus, then a private one with a scratch
+      # gnome-keyring.
+      - name: The secret store, through the i386 runner
+        run: |
+          set -euo pipefail
+          bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
+          export CLANG="$bin/clang" LLD="$bin/ld.lld"
+          spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.2*/include/openkal/secret.h' -type f | sort -V | tail -1)
+          test -n "$spec"
+          CPATH="${spec%/openkal/secret.h}" bash examples/build-image.sh i686 out/i686/secret.oke examples/secret/app.c
+          sudo apt-get update -qq > /dev/null
+          sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+          git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+          none=$(DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/no-bus" "$OKRUN32" out/i686/secret.oke | tr -d '\r')
+          echo "$none"
+          test "$none" = 'secret: no store (9)' || { echo "::error::without a session bus: $none"; exit 1; }
+          eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
+          out=$(OKRUN_SECRET_WRITES=1 "$OKRUN32" out/i686/secret.oke | tr -d '\r')
+          echo "$out"
+          test "$out" = 'secret: round trip' || { echo "::error::the secret store through the i386 runner: $out"; exit 1; }
+          echo "  ok  a secret is put, read back and removed through the i386 runner"
 
   report:
     name: tests (report)
