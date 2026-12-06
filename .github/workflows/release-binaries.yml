@@ -12,6 +12,12 @@ name: release binaries
 on:
   release:
     types: [published]
+  # A change to this workflow runs it on its pull request, attaching nothing: the
+  # programs are packed from the pull request's tree and each runs here as a
+  # release's would, so a step is not first run by a release (0.7.4: the step
+  # that reaches the secret store was added with a corrective release).
+  pull_request:
+    paths: ['.github/workflows/release-binaries.yml']
   workflow_dispatch:
     inputs:
       tag:
@@ -34,7 +40,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name || 'pr' }}
   ASSET_REVISION: ${{ github.event.inputs.asset_revision || '' }}
   MCPP_SOURCE_REF: ${{ github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF || '' }}
   # 2026.11.10.1: openkal-run binds the interfaces its implementation provides.
@@ -130,6 +136,7 @@ jobs:
           fi
 
       - name: Validate new asset names before packing
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           MATRIX_ID: ${{ matrix.id }}
@@ -343,6 +350,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Attached to the release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE_TAG" out/*
