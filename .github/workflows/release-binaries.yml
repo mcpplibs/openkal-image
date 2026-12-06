@@ -24,7 +24,7 @@ on:
         description: "The release tag the binaries are built from and attached to (e.g. 0.1.3)"
         required: true
       platform:
-        description: "The openkal-platform whose hosted arrangement builds the tools: the one whose version group holds the implementations the tag pins (0.1.5: 0.19.0; 0.1.6: 0.19.1; 0.1.7: 0.19.2; 0.1.8: 0.20.0; 0.1.9: 0.20.1; 0.3.0: 0.21.0; 0.3.1: 0.21.1; 0.4.2: 0.23.1; 0.4.3 and 0.4.4: 0.23.3; 0.7.0: 0.31.0; 0.7.1: 0.31.1; 0.7.2: 0.31.2; 0.7.3: 0.32.0; 0.7.4: 0.32.3, asset revision platform-0.32.3)"
+        description: "The openkal-platform whose hosted arrangement builds the tools: the one whose version group holds the implementations the tag pins (0.1.5: 0.19.0; 0.1.6: 0.19.1; 0.1.7: 0.19.2; 0.1.8: 0.20.0; 0.1.9: 0.20.1; 0.3.0: 0.21.0; 0.3.1: 0.21.1; 0.4.2: 0.23.1; 0.4.3 and 0.4.4: 0.23.3; 0.7.0: 0.31.0; 0.7.1: 0.31.1; 0.7.2: 0.31.2; 0.7.3: 0.32.0; 0.7.4: 0.32.3, asset revision platform-0.32.3; 0.7.5: 0.32.4)"
         required: true
         default: "0.21.0"
       asset_revision:
@@ -60,10 +60,11 @@ env:
   # platform-0.32.3. Its first binaries, over 0.32.2, are not the index's: the
   # macOS runner exported its weak `operator new', which Security.framework bound
   # to on its own threads, and an image that reached the keychain ended the
-  # runner (openkal-musl 0.30.6 links it exporting nothing).
+  # runner (openkal-musl 0.30.6 links it exporting nothing). 0.7.5: 0.32.4,
+  # whose group holds openkal-windows 0.23.4 (/etc on Windows).
   # A published release builds over the platform named here, which a release
   # that changes the pinned implementations updates in the same commit.
-  PLATFORM_VERSION: ${{ github.event.inputs.platform || '0.32.3' }}
+  PLATFORM_VERSION: ${{ github.event.inputs.platform || '0.32.4' }}
   XLINGS_VERSION: v2026.10.26.1
   XLINGS_NON_INTERACTIVE: '1'
 
@@ -247,6 +248,30 @@ jobs:
           out=$(OKRUN_SECRET_WRITES=1 "$PACKAGED_OKRUN_BIN" out-secret/secret.oke | tr -d '\r')
           echo "$out"
           test "$out" = 'secret: round trip' || { echo "::error::the packaged runner and the secret store: $out"; exit 1; }
+
+      # THE PACKAGED RUNNER READS WHAT A C LIBRARY READS OF THE NETWORK (0.7.5):
+      # examples/names finds the name servers in /etc/resolv.conf and a bundle of
+      # roots through the packaged runner --- on Windows the directory
+      # openkal-windows 0.23.4 supplies as /etc, which a runner over an earlier
+      # platform does not have (mcpplibs/openkal#73).
+      - name: The packaged runner reads the name servers and the roots
+        if: ${{ !matrix.vm }}
+        run: |
+          set -euo pipefail
+          case '${{ matrix.id }}' in *aarch64) a=aarch64 ;; *) a=x86_64 ;; esac
+          bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
+          export CLANG="$bin/clang" LLD="$bin/ld.lld" OKLD="$PACKAGED_OKLD_BIN"
+          sh=bash
+          if [ "$RUNNER_OS" = macOS ]; then
+            sh=/opt/homebrew/bin/bash
+            [ -x "$sh" ] || { brew install bash > /dev/null; sh="$(brew --prefix)/bin/bash"; }
+          fi
+          mkdir -p out-names
+          "$sh" examples/build-image.sh "$a" out-names/names.oke examples/names/app.c
+          out=$({ "$PACKAGED_OKRUN_BIN" out-names/names.oke || true; } | tr -d '\r')
+          echo "$out"
+          grep -Eq '^names: name servers [1-9][0-9]*, roots /' <<<"$out" \
+            || { echo "::error::the packaged runner read no name server or no roots: $out"; exit 1; }
 
       - name: Unpacked for the FreeBSD machine
         if: ${{ matrix.vm }}

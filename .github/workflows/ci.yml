@@ -99,6 +99,9 @@ jobs:
             echo "$req"
             ! grep -q 'openkal.secret' <<<"$req" \
               || { echo "::error::the secret store's weak imports made the image require it"; exit 1; }
+            # What a C library reads of the network: the name servers and the
+            # roots (0.7.5).
+            bash examples/build-image.sh "$arch" "out/$arch/names.oke" examples/names/app.c
             # 6 MiB of frames on the main thread, the runner's on Windows (0.5.2).
             bash examples/build-image.sh "$arch" "out/$arch/stack.oke" examples/stack/app.c
             # The convention's floating-point state at the entry and in a context (0.5.3).
@@ -387,6 +390,20 @@ jobs:
           echo "$out"
           test "$out" = 'secret: round trip' || { echo "::error::the secret store through the runner: $out"; exit 1; }
           echo "  ok  a secret is put, read back and removed through the runner"
+      # WHAT A C LIBRARY READS OF THE NETWORK, THROUGH THE RUNNER (0.7.5): the
+      # name servers in /etc/resolv.conf and a bundle of roots, each beneath the
+      # supplied directory whose name is the longest prefix of the name --- the
+      # system's own files on Linux and macOS, and on Windows the directory
+      # openkal-windows 0.23.4 supplies as /etc, without which an image's every
+      # name went to 127.0.0.1 and no root was trusted (mcpplibs/openkal#73).
+      - name: What a C library reads of the network, through the runner (0.7.5)
+        run: |
+          set -euo pipefail
+          out=$({ "$OKRUN" "out/${{ matrix.arch }}/names.oke" || true; } | tr -d '\r')
+          echo "$out"
+          grep -Eq '^names: name servers [1-9][0-9]*, roots /' <<<"$out" \
+            || { echo "::error::an image read no name server or no roots through the runner: $out"; exit 1; }
+          echo "  ok  an image reads the name servers and the roots"
       - name: The same bytes
         run: |
           a='${{ matrix.arch }}'
