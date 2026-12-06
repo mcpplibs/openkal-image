@@ -12,13 +12,19 @@ name: release binaries
 on:
   release:
     types: [published]
+  # A change to this workflow runs it on its pull request, attaching nothing: the
+  # programs are packed from the pull request's tree and each runs here as a
+  # release's would, so a step is not first run by a release (0.7.4: the step
+  # that reaches the secret store was added with a corrective release).
+  pull_request:
+    paths: ['.github/workflows/release-binaries.yml']
   workflow_dispatch:
     inputs:
       tag:
         description: "The release tag the binaries are built from and attached to (e.g. 0.1.3)"
         required: true
       platform:
-        description: "The openkal-platform whose hosted arrangement builds the tools: the one whose version group holds the implementations the tag pins (0.1.5: 0.19.0; 0.1.6: 0.19.1; 0.1.7: 0.19.2; 0.1.8: 0.20.0; 0.1.9: 0.20.1; 0.3.0: 0.21.0; 0.3.1: 0.21.1; 0.4.2: 0.23.1; 0.4.3 and 0.4.4: 0.23.3; 0.7.0: 0.31.0; 0.7.1: 0.31.1; 0.7.2: 0.31.2; 0.7.3: 0.32.0; 0.7.4: 0.32.2)"
+        description: "The openkal-platform whose hosted arrangement builds the tools: the one whose version group holds the implementations the tag pins (0.1.5: 0.19.0; 0.1.6: 0.19.1; 0.1.7: 0.19.2; 0.1.8: 0.20.0; 0.1.9: 0.20.1; 0.3.0: 0.21.0; 0.3.1: 0.21.1; 0.4.2: 0.23.1; 0.4.3 and 0.4.4: 0.23.3; 0.7.0: 0.31.0; 0.7.1: 0.31.1; 0.7.2: 0.31.2; 0.7.3: 0.32.0; 0.7.4: 0.32.3, asset revision platform-0.32.3)"
         required: true
         default: "0.21.0"
       asset_revision:
@@ -34,7 +40,7 @@ permissions:
   contents: write
 
 env:
-  RELEASE_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+  RELEASE_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name || 'pr' }}
   ASSET_REVISION: ${{ github.event.inputs.asset_revision || '' }}
   MCPP_SOURCE_REF: ${{ github.event.inputs.mcpp_ref || vars.MCPP_SOURCE_REF || '' }}
   # 2026.11.10.1: openkal-run binds the interfaces its implementation provides.
@@ -50,11 +56,14 @@ env:
   # 0.3.0: 0.21.0; 0.3.1: 0.21.1; 0.4.2: 0.23.1; 0.4.3 and 0.4.4: 0.23.3;
   # 0.7.0, the openkal 0.26 family: 0.31.0; 0.7.1: 0.31.1, whose group holds
   # openkal-macos 0.24.1 and this release; 0.7.2: 0.31.2; 0.7.3: 0.32.0; 0.7.4,
-  # openkal 0.26.2 and its three implementations: 0.32.2, released after this
-  # one and holding it, so its binaries are dispatched once 0.32.2 is in the index).
+  # openkal 0.26.2 and its three implementations: 0.32.3, the asset revision
+  # platform-0.32.3. Its first binaries, over 0.32.2, are not the index's: the
+  # macOS runner exported its weak `operator new', which Security.framework bound
+  # to on its own threads, and an image that reached the keychain ended the
+  # runner (openkal-musl 0.30.6 links it exporting nothing).
   # A published release builds over the platform named here, which a release
   # that changes the pinned implementations updates in the same commit.
-  PLATFORM_VERSION: ${{ github.event.inputs.platform || '0.32.2' }}
+  PLATFORM_VERSION: ${{ github.event.inputs.platform || '0.32.3' }}
   XLINGS_VERSION: v2026.10.26.1
   XLINGS_NON_INTERACTIVE: '1'
 
@@ -127,6 +136,7 @@ jobs:
           fi
 
       - name: Validate new asset names before packing
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           MATRIX_ID: ${{ matrix.id }}
@@ -201,6 +211,42 @@ jobs:
             cat "$tool.out"
             grep -q "usage: $tool" "$tool.out" || { echo "::error::$tool did not run here"; exit 1; }
           done
+
+      # THE PACKAGED RUNNER REACHES THE SYSTEM'S SECRET STORE (0.7.4): the runner
+      # of the package, built over the platform's hosted arrangement as these
+      # programs are, runs examples/secret --- a store of the run's own on Linux
+      # (a private session bus with a scratch gnome-keyring), the runner's own
+      # elsewhere. CI's runner is built natively and did not show it: over
+      # openkal-platform 0.32.2 the macOS runner exported its weak `operator
+      # new', which Security.framework bound to on its own threads, and the
+      # runner ended when an image reached the keychain (openkal-musl 0.30.6).
+      - name: The packaged runner reaches the system's secret store
+        if: ${{ !matrix.vm }}
+        run: |
+          set -euo pipefail
+          case '${{ matrix.id }}' in *aarch64) a=aarch64 ;; *) a=x86_64 ;; esac
+          bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
+          export CLANG="$bin/clang" LLD="$bin/ld.lld" OKLD="$PACKAGED_OKLD_BIN"
+          spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.*/include/openkal/secret.h' -type f | sort -V | tail -1)
+          test -n "$spec" || { echo "::error::no openkal 0.26 header beside the build"; exit 1; }
+          mkdir -p out-secret
+          # The script expands arrays that may be empty under `set -u', which the
+          # bash macOS ships (3.2) refuses: the runner's Homebrew bash builds it.
+          sh=bash
+          if [ "$RUNNER_OS" = macOS ]; then
+            sh=/opt/homebrew/bin/bash
+            [ -x "$sh" ] || { brew install bash > /dev/null; sh="$(brew --prefix)/bin/bash"; }
+          fi
+          CPATH="${spec%/openkal/secret.h}" "$sh" examples/build-image.sh "$a" out-secret/secret.oke examples/secret/app.c
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -qq > /dev/null
+            sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
+            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+            eval "$(bash "$RUNNER_TEMP/okl/tools/scratch-secret-service.sh" start "$RUNNER_TEMP/secret-service")"
+          fi
+          out=$(OKRUN_SECRET_WRITES=1 "$PACKAGED_OKRUN_BIN" out-secret/secret.oke | tr -d '\r')
+          echo "$out"
+          test "$out" = 'secret: round trip' || { echo "::error::the packaged runner and the secret store: $out"; exit 1; }
 
       - name: Unpacked for the FreeBSD machine
         if: ${{ matrix.vm }}
@@ -311,6 +357,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Attached to the release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$RELEASE_TAG" out/*
