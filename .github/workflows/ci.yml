@@ -99,6 +99,11 @@ jobs:
             echo "$req"
             ! grep -q 'openkal.secret' <<<"$req" \
               || { echo "::error::the secret store's weak imports made the image require it"; exit 1; }
+            # A channel that carries handles, imported weakly (0.7.6, openkal 0.26.3).
+            req=$(bash examples/build-image.sh "$arch" "out/$arch/channel.oke" examples/channel/app.c | grep 'requires')
+            echo "$req"
+            ! grep -q 'openkal.channel' <<<"$req" \
+              || { echo "::error::a channel's weak imports made the image require it"; exit 1; }
             # What a C library reads of the network: the name servers and the
             # roots (0.7.5).
             bash examples/build-image.sh "$arch" "out/$arch/names.oke" examples/names/app.c
@@ -390,6 +395,16 @@ jobs:
           echo "$out"
           test "$out" = 'secret: round trip' || { echo "::error::the secret store through the runner: $out"; exit 1; }
           echo "  ok  a secret is put, read back and removed through the runner"
+      # A CHANNEL THAT CARRIES HANDLES, THROUGH THE RUNNER (0.7.6, openkal
+      # 0.26.3): bound where the implementation provides it, as every system's
+      # default does; a channel sent on a channel answers its peer.
+      - name: A channel, through the runner (0.7.6)
+        run: |
+          set -euo pipefail
+          out=$("$OKRUN" "out/${{ matrix.arch }}/channel.oke" | tr -d '\r')
+          echo "$out"
+          test "$out" = 'channel: round trip' || { echo "::error::a channel through the runner: $out"; exit 1; }
+          echo "  ok  a channel is carried on a channel through the runner"
       # WHAT A C LIBRARY READS OF THE NETWORK, THROUGH THE RUNNER (0.7.5): the
       # name servers in /etc/resolv.conf and a bundle of roots, each beneath the
       # supplied directory whose name is the longest prefix of the name --- the
