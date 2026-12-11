@@ -104,6 +104,9 @@ jobs:
             echo "$req"
             ! grep -q 'openkal.channel' <<<"$req" \
               || { echo "::error::a channel's weak imports made the image require it"; exit 1; }
+            # An operation a patch added to an interface, imported weakly (0.7.7,
+            # openkal 0.26.3's kal_process_job_foreground).
+            bash examples/build-image.sh "$arch" "out/$arch/later.oke" examples/later/app.c
             # What a C library reads of the network: the name servers and the
             # roots (0.7.5).
             bash examples/build-image.sh "$arch" "out/$arch/names.oke" examples/names/app.c
@@ -405,6 +408,29 @@ jobs:
           echo "$out"
           test "$out" = 'channel: round trip' || { echo "::error::a channel through the runner: $out"; exit 1; }
           echo "  ok  a channel is carried on a channel through the runner"
+      # AN OPERATION A PATCH ADDED TO AN INTERFACE (0.7.7, openkal clause 8):
+      # bound where the implementation defines it, as every system's default does;
+      # over an implementation of an earlier patch, which provides the interface
+      # without it and conforms, the runner links and answers kal_err_not_supported
+      # (7). openkal-linux 0.27.4 implements openkal 0.26.2: a runner built over it
+      # here, then the one under test put back.
+      - name: An operation a patch added, over an implementation of an earlier patch (0.7.7)
+        run: |
+          set -euo pipefail
+          a='${{ matrix.arch }}'
+          out=$("$OKRUN" "out/$a/later.oke" | tr -d '\r')
+          echo "$out"
+          grep -q '^later: answered ' <<<"$out" || { echo "::error::an operation a patch added was not bound: $out"; exit 1; }
+          [ "$RUNNER_OS" = Linux ] || exit 0
+          cp "$OKRUN" "$RUNNER_TEMP/okrun.keep"
+          cp mcpp.toml "$RUNNER_TEMP/mcpp.toml.keep"
+          trap 'cp "$RUNNER_TEMP/mcpp.toml.keep" mcpp.toml; cp "$RUNNER_TEMP/okrun.keep" "$OKRUN"' EXIT
+          printf '\n[workspace.dependencies]\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", tag = "0.27.4", override = true }\n' >> mcpp.toml
+          (cd tools && mcpp build --release)
+          out=$("$OKRUN" "out/$a/later.oke" | tr -d '\r')
+          echo "$out"
+          test "$out" = 'later: answered 7' || { echo "::error::over an implementation of an earlier patch: $out"; exit 1; }
+          echo "  ok  the runner links over an implementation of an earlier patch and refuses what it lacks"
       # WHAT A C LIBRARY READS OF THE NETWORK, THROUGH THE RUNNER (0.7.5): the
       # name servers in /etc/resolv.conf and a bundle of roots, each beneath the
       # supplied directory whose name is the longest prefix of the name --- the
