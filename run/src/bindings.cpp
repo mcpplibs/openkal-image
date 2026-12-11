@@ -2,6 +2,7 @@
 // each presented in the image's convention (SPEC 12.3). Generated from the
 // specification's surface (surface.inc), so that no name can be missed.
 #include <openkal.h>
+#include "later.inc"
 #include "image_abi.h"
 #include "runner.h"
 
@@ -15,6 +16,15 @@ template <auto F> struct present;
 template <class R, class... A, R (*F)(A...)>
 struct present<F> {
     OKRUN_IMAGE_ABI static R call(A... a) { return F(a...); }
+};
+
+// AN OPERATION A PATCH ADDED (build.mcpp's `later', 0.7.7): declared weak, it
+// is the implementation's where the implementation defines it, and refused as
+// the patch admits where an implementation of an earlier patch does not.
+template <auto F> struct later;
+template <class... A, int (*F)(A...)>
+struct later<F> {
+    static int call(A... a) { return F ? F(a...) : kal_err_not_supported; }
 };
 
 // THE SAME, COUNTED (okprof `calls', 0.2): each call's duration is added to
@@ -213,6 +223,7 @@ OKRUN_IMAGE_ABI int own_kal_prof_touch_end(void) {
 #define OKRUN_OWN(n, i)      { #n, reinterpret_cast<void*>(&own_##n) },
 #define OKRUN_CALLBACK(n, i) { #n, reinterpret_cast<void*>(&callback_##n) },
 #define OKRUN_WAIT(n, i)     { #n, reinterpret_cast<void*>(&waited<&::n, i, false>::call) },
+#define OKRUN_LATER(n, i)    { #n, reinterpret_cast<void*>(&present<&later<&::n>::call>::call) },
 // A name of an interface the implementation does not provide: listed, so that
 // every name keeps its position, and bound to nothing.
 #define OKRUN_ABSENT(n, i)   { #n, nullptr },
@@ -225,8 +236,10 @@ const binding g_table[] = {
 
 #undef OKRUN_BIND
 #undef OKRUN_WAIT
+#undef OKRUN_LATER
 #define OKRUN_BIND(n, i)     { #n, reinterpret_cast<void*>(&counted<&::n, i>::call) },
 #define OKRUN_WAIT(n, i)     { #n, reinterpret_cast<void*>(&waited<&::n, i, true>::call) },
+#define OKRUN_LATER(n, i)    { #n, reinterpret_cast<void*>(&counted<&later<&::n>::call, i>::call) },
 const binding g_counted[] = {
 #include "surface.inc"
 };
@@ -239,10 +252,12 @@ static_assert(sizeof g_table / sizeof g_table[0] <= kProfiledNames, "the call co
 #undef OKRUN_OWN
 #undef OKRUN_CALLBACK
 #undef OKRUN_WAIT
+#undef OKRUN_LATER
 #define OKRUN_BIND(n, i)     { #n, reinterpret_cast<void*>(&present<&::n>::call) },
 #define OKRUN_OWN(n, i)      OKRUN_BIND(n, i)
 #define OKRUN_CALLBACK(n, i) OKRUN_BIND(n, i)
 #define OKRUN_WAIT(n, i)     OKRUN_BIND(n, i)
+#define OKRUN_LATER(n, i)    OKRUN_BIND(n, i)
 const binding g_space[] = {
 #include "surface_space.inc"
 };

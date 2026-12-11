@@ -216,6 +216,17 @@ image that requires it. `examples/channel` imports the names weakly: it says
 `channel: not bound` on a runner without the interface, and CI carries a channel
 on a channel through the runner on all four hosts.
 
+Version 0.7.7 binds an operation a patch added to an interface where the
+implementation defines it, and answers it `kal_err_not_supported` where an
+implementation of an earlier patch of the minor version provides the interface
+without it, which conforms (openkal clause 8). The operation is declared weak
+(`later.inc`, generated with the binding list); 0.7.6 bound it as any other name,
+and did not link over openkal-freebsd 0.2.0 nor carry an image beneath
+openkal-dos 0.3.0, both of openkal 0.26.2, once 0.26.3 added
+`kal_process_job_foreground` to openkal.process. `examples/later` calls it: CI runs
+it through the runner on all four hosts, and on Linux through a runner built over
+openkal-linux 0.27.4 (openkal 0.26.2), which answers `later: answered 7`.
+
 ## An image
 
 ```sh
