@@ -205,6 +205,17 @@ prefix of the absolute name --- and CI runs it through the runner on all four
 hosts, and through each packaged runner of a release: `names: name servers N,
 roots PATH`.
 
+Version 0.7.6 binds openkal.channel (openkal 0.26.3): a pair of endpoints whose
+messages carry bytes and handles, an end reaching a started program where a
+stream goes, and a channel reached by a name in a directory, where the
+implementation provides it (openkal-linux 0.27.5, openkal-macos 0.24.4,
+openkal-windows 0.23.5, the runner's default floors). Its four calls that wait for
+the other end are entered as calls that wait. `okld note` counts `kal_channel_*`
+in the interface's position (20), and both runners name it when they refuse an
+image that requires it. `examples/channel` imports the names weakly: it says
+`channel: not bound` on a runner without the interface, and CI carries a channel
+on a channel through the runner on all four hosts.
+
 ## An image
 
 ```sh

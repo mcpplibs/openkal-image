@@ -303,6 +303,7 @@ extern "C" void* okrun_resolve(const char* name) {
     if (!name) return nullptr;
     unsigned h = 2166136261u ^ kResolveSeed;
     for (const char* c = name; *c; ++c) { h ^= static_cast<unsigned char>(*c); h *= 16777619u; }
+    h ^= h >> 16;   // the high bits folded in, as build.mcpp folds them (0.7.6)
     const unsigned short slot = kResolveSlot[h % kResolveSlots];
     if (slot == 0) return nullptr;
     unsigned long n = 0;

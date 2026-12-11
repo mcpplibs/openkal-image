@@ -253,6 +253,7 @@ const char* interface_name(int bit) {
         "openkal.random", "openkal.fs", "openkal.process", "openkal.task", "openkal.exec",
         "openkal.terminal", "openkal.net", "openkal.datagram", "openkal.space", "openkal.timeout",
         "openkal.map", "openkal.region", "openkal.prof", "openkal.debug", "openkal.secret",
+        "openkal.channel",
     };
     return bit < static_cast<int>(sizeof names / sizeof names[0]) ? names[bit]
                                                                   : "an interface this runner does not know";

@@ -99,6 +99,11 @@ jobs:
             echo "$req"
             ! grep -q 'openkal.secret' <<<"$req" \
               || { echo "::error::the secret store's weak imports made the image require it"; exit 1; }
+            # A channel that carries handles, imported weakly (0.7.6, openkal 0.26.3).
+            req=$(bash examples/build-image.sh "$arch" "out/$arch/channel.oke" examples/channel/app.c | grep 'requires')
+            echo "$req"
+            ! grep -q 'openkal.channel' <<<"$req" \
+              || { echo "::error::a channel's weak imports made the image require it"; exit 1; }
             # What a C library reads of the network: the name servers and the
             # roots (0.7.5).
             bash examples/build-image.sh "$arch" "out/$arch/names.oke" examples/names/app.c
@@ -380,7 +385,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -qq > /dev/null
             sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
-            git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+            git clone --quiet --depth 1 --branch 0.27.5 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
             none=$(DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/no-bus" "$OKRUN" "out/$a/secret.oke" | tr -d '\r')
             echo "$none"
             test "$none" = 'secret: no store (9)' || { echo "::error::without a session bus: $none"; exit 1; }
@@ -390,6 +395,16 @@ jobs:
           echo "$out"
           test "$out" = 'secret: round trip' || { echo "::error::the secret store through the runner: $out"; exit 1; }
           echo "  ok  a secret is put, read back and removed through the runner"
+      # A CHANNEL THAT CARRIES HANDLES, THROUGH THE RUNNER (0.7.6, openkal
+      # 0.26.3): bound where the implementation provides it, as every system's
+      # default does; a channel sent on a channel answers its peer.
+      - name: A channel, through the runner (0.7.6)
+        run: |
+          set -euo pipefail
+          out=$("$OKRUN" "out/${{ matrix.arch }}/channel.oke" | tr -d '\r')
+          echo "$out"
+          test "$out" = 'channel: round trip' || { echo "::error::a channel through the runner: $out"; exit 1; }
+          echo "  ok  a channel is carried on a channel through the runner"
       # WHAT A C LIBRARY READS OF THE NETWORK, THROUGH THE RUNNER (0.7.5): the
       # name servers in /etc/resolv.conf and a bundle of roots, each beneath the
       # supplied directory whose name is the longest prefix of the name --- the
@@ -683,12 +698,11 @@ jobs:
           (cd tools && mcpp build --release)
           echo "OKLD=$(find "$PWD/target" -path '*bin*' -name okld -type f | head -1)" >> "$GITHUB_ENV"
           printf '\n[target.i686-linux-musl]\nplatform = "openkal-platform@0.31.2"\ntoolchain = "%s"\n' "$LLVM" >> tools/mcpp.toml
-          # 0.7.4 names openkal 0.26.2 and openkal-linux 0.27.4 (openkal.secret),
-          # which no released group holds yet: the group that will, openkal-platform
-          # 0.32.2, holds this release. A group binds every version taken from the
-          # index, and not a development tree: the two are their tagged trees,
-          # overriding for every member of the workspace.
-          printf '\n[workspace.dependencies]\nopenkal = { git = "https://github.com/mcpplibs/openkal.git", tag = "0.26.2", override = true }\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", tag = "0.27.4", override = true }\n' >> mcpp.toml
+          # 0.7.6 names openkal 0.26.3 and openkal-linux 0.27.5 (openkal.channel),
+          # which the row's group (0.31.2) does not hold. A group binds every version
+          # taken from the index, and not a development tree: the two are their
+          # tagged trees, overriding for every member of the workspace.
+          printf '\n[workspace.dependencies]\nopenkal = { git = "https://github.com/mcpplibs/openkal.git", tag = "0.26.3", override = true }\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", tag = "0.27.5", override = true }\n' >> mcpp.toml
           (cd tools && mcpp build --release --target i686-linux-musl)
           okrun=$(find "$PWD/target/i686-linux-musl" -path '*bin*' -name okrun -type f | head -1)
           file "$okrun"
@@ -708,6 +722,18 @@ jobs:
           grep -qx "starts: itself 7" <<<"$out" && grep -qx "starts: ok" <<<"$out" \
             || { echo "::error::an i386 image's start of an image, or of a program of the system"; exit 1; }
           echo "  ok  an i386 image starts itself, exits.oke and a program of the system"
+      # A CHANNEL THROUGH THE i386 RUNNER (0.7.6): its names bound in i386's
+      # convention, over openkal-linux's socket calls of thirty-two bits.
+      - name: A channel, through the i386 runner
+        run: |
+          set -euo pipefail
+          bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
+          export CLANG="$bin/clang" LLD="$bin/ld.lld"
+          bash examples/build-image.sh i686 out/i686/channel.oke examples/channel/app.c
+          out=$("$OKRUN32" out/i686/channel.oke | tr -d '\r')
+          echo "$out"
+          test "$out" = 'channel: round trip' || { echo "::error::a channel through the i386 runner: $out"; exit 1; }
+          echo "  ok  a channel is carried on a channel through the i386 runner"
       # THE SECRET STORE THROUGH THE i386 RUNNER (0.7.4): the five names bound in
       # i386's convention, over openkal-linux's Secret Service client built for
       # thirty-two bits --- no session bus, then a private one with a scratch
@@ -717,12 +743,12 @@ jobs:
           set -euo pipefail
           bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
           export CLANG="$bin/clang" LLD="$bin/ld.lld"
-          spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.2*/include/openkal/secret.h' -type f | sort -V | tail -1)
+          spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.*/include/openkal/secret.h' -type f | sort -V | tail -1)
           test -n "$spec"
           CPATH="${spec%/openkal/secret.h}" bash examples/build-image.sh i686 out/i686/secret.oke examples/secret/app.c
           sudo apt-get update -qq > /dev/null
           sudo apt-get install -y -qq dbus-daemon gnome-keyring > /dev/null
-          git clone --quiet --depth 1 --branch 0.27.4 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
+          git clone --quiet --depth 1 --branch 0.27.5 https://github.com/mcpplibs/openkal-linux.git "$RUNNER_TEMP/okl"
           none=$(DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/no-bus" "$OKRUN32" out/i686/secret.oke | tr -d '\r')
           echo "$none"
           test "$none" = 'secret: no store (9)' || { echo "::error::without a session bus: $none"; exit 1; }

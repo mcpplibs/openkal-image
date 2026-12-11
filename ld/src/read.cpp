@@ -143,6 +143,8 @@ extern "C" okld_u64 okld_interface_of(const char* n) {
         { "kal_map_", 15 }, { "kal_region_", 16 }, { "kal_prof_", 17 }, { "kal_debug_", 18 },
         // openkal 0.26.2 (0.7.4): the secret the environment keeps for the user.
         { "kal_secret_", 19 },
+        // openkal 0.26.3 (0.7.6): a channel that carries handles.
+        { "kal_channel_", 20 },
     };
     for (const auto& e : table) if (starts(n, e.prefix)) return 1ull << e.bit;
     return 0;   // kal_version, kal_interfaces: the specification's self-description

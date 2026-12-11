@@ -114,7 +114,8 @@ const char* interface_name(int bit) {
     static const char* const names[] = { "openkal.abort", "openkal.stream", "openkal.memory", "openkal.env",
         "openkal.time", "openkal.random", "openkal.fs", "openkal.process", "openkal.task", "openkal.exec",
         "openkal.terminal", "openkal.net", "openkal.datagram", "openkal.space", "openkal.timeout",
-        "openkal.map", "openkal.region", "openkal.prof", "openkal.debug", "openkal.secret" };
+        "openkal.map", "openkal.region", "openkal.prof", "openkal.debug", "openkal.secret",
+        "openkal.channel" };
     return bit >= 0 && bit < static_cast<int>(sizeof names / sizeof *names) ? names[bit] : "an interface";
 }
 
