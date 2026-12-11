@@ -159,12 +159,19 @@ int main() {
     // made it a pass over the surface for each. A seed is searched for under
     // which no two names share a slot; the runner hashes a name once, reads
     // its slot and compares one name.
+    //
+    // THE HIGH BITS ARE FOLDED INTO THE SLOT (0.7.6). A product carries its low
+    // bits upward and never down, so the slot of `h % slots' depended only on the
+    // seed's low bits: of the million seeds tried, 2048 hashes were distinct, and
+    // the surface of openkal 0.26.3 had none without a collision. The runner
+    // computes the same fold (src/bindings.cpp).
     std::vector<std::string> all(main_names);
     all.insert(all.end(), space_names.begin(), space_names.end());
-    constexpr unsigned slots = 2048;   // about ten times the names: a seed is found in thousands of trials
+    constexpr unsigned slots = 4096;   // about twenty times the names: a seed is found in hundreds of trials
     auto hash = [](unsigned seed, const std::string& n) {
         unsigned h = 2166136261u ^ seed;
         for (unsigned char c : n) { h ^= c; h *= 16777619u; }
+        h ^= h >> 16;
         return h % slots;
     };
     unsigned seed = 0;
