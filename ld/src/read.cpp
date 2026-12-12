@@ -137,17 +137,18 @@ extern "C" okld_u64 okld_interface_of(const char* n) {
         { "kal_alloc", 2 }, { "kal_free", 2 }, { "kal_memory_", 2 },
         { "kal_env_", 3 }, { "kal_time_", 4 }, { "kal_random_", 5 }, { "kal_fs_", 6 },
         { "kal_process_", 7 }, { "kal_task_", 8 }, { "kal_exec_", 9 }, { "kal_terminal_", 10 },
-        { "kal_net_", 11 }, { "kal_datagram_", 12 }, { "kal_space_", 13 }, { "kal_timeout_", 14 },
+        { "kal_close", 1 }, { "kal_conn_", 11 }, { "kal_datagram_", 12 }, { "kal_space_", 13 }, { "kal_timeout_", 14 },
         // openkal 0.18 and 0.20. openkal.map was missing here until 0.2, so an
         // image that imported it required nothing for it in its note.
         { "kal_map_", 15 }, { "kal_region_", 16 }, { "kal_prof_", 17 }, { "kal_debug_", 18 },
         // openkal 0.26.2 (0.7.4): the secret the environment keeps for the user.
         { "kal_secret_", 19 },
-        // openkal 0.26.3 (0.7.6): a channel that carries handles.
-        { "kal_channel_", 20 },
+        // openkal 0.27 (0.8.0): kal_close and kal_stream_of are the stream's (the second by its
+        // prefix), kal_props the specification's self-description; kal_conn_ is position 11, net's
+        // before it, and 20 (0.26.3's channel) is assigned to nothing.
     };
     for (const auto& e : table) if (starts(n, e.prefix)) return 1ull << e.bit;
-    return 0;   // kal_version, kal_interfaces: the specification's self-description
+    return 0;   // kal_version, kal_interfaces, kal_props: the specification's self-description
 }
 
 extern "C" int okld_read(const void* bytes, okld_size n, okld_info* out, okld_why* why) {

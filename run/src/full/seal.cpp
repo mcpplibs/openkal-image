@@ -178,10 +178,11 @@ struct fact<F> { OKRUN_IMAGE_ABI static R call(A... a) { return F(a...); } };
 #define OKRUN_FACT_OF_(has, type, n) OKRUN_FACT_##has(type, n)
 #define OKRUN_FACT_1(type, n) OKRUN_IMAGE_ABI type fact_##n(void) { return ::n(); }
 #define OKRUN_FACT_0(type, n) OKRUN_IMAGE_ABI type fact_##n(void) { return 0; }
-OKRUN_FACT_OF(OKRUN_HAS_REGION, kal_uintptr, kal_region_props)
 OKRUN_FACT_OF(OKRUN_HAS_TIMEOUT, kal_u64, kal_timeout_granularity)
-OKRUN_FACT_OF(OKRUN_HAS_NET, kal_uintptr, kal_net_props)
-OKRUN_FACT_OF(OKRUN_HAS_DATAGRAM, kal_uintptr, kal_datagram_props)
+
+// EVERY INTERFACE'S PROPERTIES ARE ONE FACT (openkal 0.27): the runner's own answer, which is the
+// implementation's for an interface this runner provides and none for one it does not.
+OKRUN_IMAGE_ABI kal_uintptr seal_kal_props(kal_u64 iface) { return interface_props(iface); }
 
 // Every other name: the snapshot is refused, naming it.
 binding g_names[512];
@@ -234,18 +235,9 @@ const binding g_allowed[] = {
     { "kal_version",            reinterpret_cast<void*>(&fact<&::kal_version>::call) },
     { "kal_memory_granularity", reinterpret_cast<void*>(&fact<&::kal_memory_granularity>::call) },
     { "kal_exec_granularity",   reinterpret_cast<void*>(&fact<&::kal_exec_granularity>::call) },
-    { "kal_exec_props",         reinterpret_cast<void*>(&fact<&::kal_exec_props>::call) },
-    { "kal_region_props",       reinterpret_cast<void*>(&fact_kal_region_props) },
-    { "kal_time_props",         reinterpret_cast<void*>(&fact<&::kal_time_props>::call) },
+    { "kal_props",              reinterpret_cast<void*>(&seal_kal_props) },
     { "kal_time_monotonic_granularity", reinterpret_cast<void*>(&fact<&::kal_time_monotonic_granularity>::call) },
     { "kal_timeout_granularity", reinterpret_cast<void*>(&fact_kal_timeout_granularity) },
-    { "kal_random_props",       reinterpret_cast<void*>(&fact<&::kal_random_props>::call) },
-    { "kal_process_props",      reinterpret_cast<void*>(&fact<&::kal_process_props>::call) },
-    { "kal_task_props",         reinterpret_cast<void*>(&fact<&::kal_task_props>::call) },
-    { "kal_net_props",          reinterpret_cast<void*>(&fact_kal_net_props) },
-    { "kal_datagram_props",     reinterpret_cast<void*>(&fact_kal_datagram_props) },
-    { "kal_prof_props",         reinterpret_cast<void*>(&fact<&impl_prof_props>::call) },
-    { "kal_debug_props",        reinterpret_cast<void*>(&fact<&impl_debug_props>::call) },
     { "kal_fs_max_name",        reinterpret_cast<void*>(&fact<&::kal_fs_max_name>::call) },
     { "kal_env_system",         reinterpret_cast<void*>(&fact<&::kal_env_system>::call) },
 };
@@ -258,9 +250,6 @@ void fill_names() {
     for (const binding& a : g_allowed)
         for (unsigned long i = 0; i < g_count; ++i)
             if (same(g_names[i].name, a.name)) g_names[i].address = a.address;
-    // kal_space_props is a fact where the interface is bound.
-    for (unsigned long i = kMain; i < g_count; ++i)
-        if (same(g_names[i].name, "kal_space_props")) g_names[i].address = space_props_binding();
 }
 
 }  // namespace
@@ -353,25 +342,15 @@ bool seal_kept_holds(const void* kept, kal_u64 size) {
 // other processors --- is not used.
 kal_u32 environment_facts(kal_u64 asked) {
     fnv f;
-    f.bytes("okrun snapshot 1", 16);
+    f.bytes("okrun snapshot 2", 16);   // 2: every interface's properties by position (openkal 0.27)
     f.word(own_interfaces());
     f.word(kal_version());
     f.word(kal_memory_granularity());
     f.word(kal_exec_granularity());
-    f.word(kal_exec_props());
-    f.word(fact_kal_region_props());
-    f.word(kal_time_props());
     f.word(kal_time_monotonic_granularity());
     f.word(fact_kal_timeout_granularity());
-    f.word(kal_random_props());
-    f.word(kal_process_props());
-    f.word(kal_task_props());
-    f.word(fact_kal_net_props());
-    f.word(fact_kal_datagram_props());
-    f.word(impl_prof_props());
-    f.word(impl_debug_props());
+    for (kal_u64 iface = 1; iface != 0; iface <<= 1) f.word(interface_props(iface));
     f.word(kal_fs_max_name());
-    f.word(space_props());
     f.word(asked);
     if (asked & kAskedParallelism) f.word(kal_task_parallelism());
     if (asked & kAskedCores) f.word(kal_task_cores());

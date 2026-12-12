@@ -21,7 +21,9 @@ kal_intptr kal_stream_write(struct kal_stream, const void*, kal_uintptr);
 kal_intptr kal_env_var(const char*, kal_uintptr, char*, kal_uintptr);
 int kal_random_fill(void*, kal_uintptr);
 __attribute__((weak)) int kal_secret_open(struct kal_secret_store*);
-__attribute__((weak)) void kal_secret_close(struct kal_secret_store);
+struct kal_handle { kal_uintptr kind; kal_uintptr h; };
+void kal_close(struct kal_handle);   /* the core's (openkal 0.27): bound wherever the image runs */
+#define KAL_KIND_SECRET 8ul
 __attribute__((weak)) int kal_secret_put(struct kal_secret_store, const char*, kal_uintptr, const char*, kal_uintptr,
                                          const void*, kal_uintptr);
 __attribute__((weak)) kal_intptr kal_secret_get(struct kal_secret_store, const char*, kal_uintptr, const char*,
@@ -51,7 +53,7 @@ static int failed(const char* step, long rc) {
 }
 
 __attribute__((visibility("default"))) int ok_main(void) {
-    if (!kal_secret_open || !kal_secret_close || !kal_secret_put || !kal_secret_get || !kal_secret_remove) {
+    if (!kal_secret_open || !kal_secret_put || !kal_secret_get || !kal_secret_remove) {
         say("secret: not bound\n");
         return 0;
     }
@@ -61,7 +63,7 @@ __attribute__((visibility("default"))) int ok_main(void) {
     char v[4];
     if (kal_env_var("OKRUN_SECRET_WRITES", 19, v, sizeof v) != 1 || v[0] != '1') {
         say("secret: opened\n");
-        kal_secret_close(s);
+        { struct kal_handle sh = { KAL_KIND_SECRET, (s).h }; kal_close(sh); }
         return 0;
     }
     /* "example-" and sixteen hexadecimal digits from the environment's source. */
@@ -83,7 +85,7 @@ __attribute__((visibility("default"))) int ok_main(void) {
     if (rc != 0) return failed("remove", rc);
     const kal_intptr gone = kal_secret_get(s, service, sn, account, an, back, sizeof back);
     if (gone != -9) return failed("get after remove", gone);   /* kal_err_not_found */
-    kal_secret_close(s);
+    { struct kal_handle sh = { KAL_KIND_SECRET, (s).h }; kal_close(sh); }
     say("secret: round trip\n");
     return 0;
 }

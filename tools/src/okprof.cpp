@@ -546,9 +546,9 @@ struct recorded_grants {
     std::vector<kal_dir> dirs;      // the records' directory, and each granted one
     std::vector<kal_dir> granted;
     ~recorded_grants() {
-        for (auto d : granted) kal_fs_close_dir(d);
-        for (auto d : dirs) kal_fs_close_dir(d);
-        for (auto f : records) kal_fs_close_file(f);
+        for (auto d : granted) kal_close(kal_handle{KAL_KIND_DIR, (d).h});
+        for (auto d : dirs) kal_close(kal_handle{KAL_KIND_DIR, (d).h});
+        for (auto f : records) kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     }
 };
 
@@ -653,7 +653,7 @@ int record_cmd(std::vector<std::string> args) {
     if (e != kal_ok) { std::println(std::cerr, "okprof: {} could not be started ({})", *program, e); return 2; }
     int status = 0, terminated = 0;
     kal_process_wait(child, &status, &terminated);
-    kal_process_close(child);
+    kal_close(kal_handle{KAL_KIND_PROCESS, (child).h});
     std::println(std::cerr, "okprof: the reports are in {}; `okprof report {}{}' reads them", dir,
                  record_names ? "--names " : "", dir);
     return terminated ? 128 + status : status;

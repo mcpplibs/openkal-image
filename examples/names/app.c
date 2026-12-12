@@ -25,7 +25,9 @@ kal_uintptr kal_fs_preopen_count(void);
 int kal_fs_preopen(kal_uintptr, struct kal_dir*, char*, kal_uintptr, kal_uintptr*);
 int kal_fs_open(struct kal_dir, const char*, kal_uintptr, kal_uintptr, struct kal_file*);
 kal_intptr kal_fs_read_at(struct kal_file, void*, kal_uintptr, kal_u64);
-void kal_fs_close_file(struct kal_file);
+struct kal_handle { kal_uintptr kind; kal_uintptr h; };
+void kal_close(struct kal_handle);
+#define KAL_KIND_FILE 3ul
 
 #define KAL_OPEN_READ 1ul
 
@@ -83,7 +85,7 @@ static kal_intptr read_head(const char* abs) {
         if (n <= 0) break;
         got += (kal_uintptr)n;
     }
-    kal_fs_close_file(f);
+    { struct kal_handle fh = { KAL_KIND_FILE, (f).h }; kal_close(fh); }
     head[got] = 0;
     return (kal_intptr)got;
 }

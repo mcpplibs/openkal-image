@@ -36,7 +36,7 @@ The runner making a snapshot loads the image at the base and binds its imports t
 | names | answer |
 | --- | --- |
 | `kal_alloc`, `kal_free`, `kal_region_*` | memory of the arena; nothing is given back |
-| `kal_memory_granularity`, `kal_exec_granularity`, every `*_props` without an argument, `kal_version`, `kal_interfaces`, `kal_time_monotonic_granularity`, `kal_timeout_granularity`, `kal_fs_max_name`, `kal_env_system` | the implementation's own answer: a fact |
+| `kal_memory_granularity`, `kal_exec_granularity`, `kal_props` of every interface, `kal_version`, `kal_interfaces`, `kal_time_monotonic_granularity`, `kal_timeout_granularity`, `kal_fs_max_name`, `kal_env_system` | the implementation's own answer: a fact |
 | `kal_task_parallelism`, `kal_task_cores`, `kal_env_resources` | the answer this start gives, recorded: the start's own, and the same at most starts |
 | `kal_env_var` | the program's own value of the name, recorded |
 | `kal_task_current` | one fixed word, the context the initialisers run on |

@@ -192,8 +192,16 @@ OKRUN_IMAGE_ABI kal_intptr own_kal_debug_symbolize(kal_uintptr address, char* ou
 // first execution are the environment's to see, and this runner forwards. A
 // measurement of this runner's own that samples or records touches holds them,
 // and the program asking is told kal_err_again.
-OKRUN_IMAGE_ABI kal_uintptr own_kal_debug_props(void) { return impl_debug_props(); }
-OKRUN_IMAGE_ABI kal_uintptr own_kal_prof_props(void) { return impl_prof_props(); }
+// AN INTERFACE'S PROPERTIES (openkal 0.27, one enquiry for every interface): the implementation's,
+// for an interface this runner provides --- the loader's own two included --- and none for one it
+// does not, or for a word that is not one position.
+OKRUN_IMAGE_ABI kal_uintptr own_kal_props(kal_u64 iface) {
+    if (iface == KAL_IFACE_PROF) return impl_prof_props();
+    if (iface == KAL_IFACE_DEBUG) return impl_debug_props();
+    if (iface == KAL_IFACE_SPACE) return space_props();
+    if (iface == 0 || (iface & (iface - 1)) != 0 || (own_interfaces() & iface) == 0) return 0;
+    return kal_props(iface);
+}
 OKRUN_IMAGE_ABI int own_kal_prof_sample_begin(kal_u32 per_second) {
     if (profile_samples()) return kal_err_again;
     return impl_prof_sample_begin(per_second);
@@ -272,6 +280,8 @@ kal_u64 own_interfaces() {
     return (kal_interfaces() & OKRUN_COMPILED_INTERFACES) | KAL_IFACE_PROF | KAL_IFACE_DEBUG;
 }
 
+kal_uintptr interface_props(kal_u64 iface) { return own_kal_props(iface); }
+
 const binding* bindings(unsigned long& count) {
     count = sizeof g_table / sizeof g_table[0];
     return profile_calls() ? g_counted : g_table;
@@ -283,11 +293,9 @@ const binding* space_bindings(unsigned long& count) {
 }
 
 #if OKRUN_HAS_SPACE
-kal_uintptr space_props() { return kal_space_props(); }
-void* space_props_binding() { return reinterpret_cast<void*>(&present<&::kal_space_props>::call); }
+kal_uintptr space_props() { return kal_props(KAL_IFACE_SPACE); }
 #else
 kal_uintptr space_props() { return 0; }
-void* space_props_binding() { return nullptr; }
 #endif
 
 }  // namespace okrun

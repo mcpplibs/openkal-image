@@ -205,7 +205,7 @@ prefix of the absolute name --- and CI runs it through the runner on all four
 hosts, and through each packaged runner of a release: `names: name servers N,
 roots PATH`.
 
-Version 0.7.6 binds openkal.channel (openkal 0.26.3): a pair of endpoints whose
+Version 0.7.6 binds openkal.channel (openkal 0.26.3; an `openkal.conn` with a message shape since 0.8.0): a pair of endpoints whose
 messages carry bytes and handles, an end reaching a started program where a
 stream goes, and a channel reached by a name in a directory, where the
 implementation provides it (openkal-linux 0.27.5, openkal-macos 0.24.4,
@@ -226,6 +226,21 @@ openkal-dos 0.3.0, both of openkal 0.26.2, once 0.26.3 added
 `kal_process_job_foreground` to openkal.process. `examples/later` calls it: CI runs
 it through the runner on all four hosts, and on Linux through a runner built over
 openkal-linux 0.27.4 (openkal 0.26.2), which answers `later: answered 7`.
+
+Version 0.8.0 is written against openkal 0.27, which converged the surface: one release
+(`kal_close`), one enquiry of an interface's properties (`kal_props`), one stream of a
+resource (`kal_stream_of`) and one transport to another program (`openkal.conn`, which
+replaced openkal.net and openkal.channel; openkal `docs/model.md`). The runner binds
+`kal_props` itself, answering zero for an interface it does not bind, and folds every
+position's answer into a snapshot's facts (`docs/snapshot.md`). `okld note` counts
+`kal_conn_*` in the interface's position (11; position 20 is not assigned again) and
+`kal_close` among the general names. `kal_conn_accept`, `kal_conn_open`, `kal_conn_send`
+and `kal_conn_recv` are entered as calls that wait. `examples/conn` replaces
+`examples/channel`: it says `conn: not bound` on a runner without the interface and
+`conn: round trip` where a message with a handle crossed a pair. No operation of openkal
+0.27 is answered for an earlier patch, so the weak list is empty and `examples/later`
+answers where every implementation of 0.27 defines the operation. The runner's default
+floors are openkal-linux 0.28, openkal-macos 0.25, openkal-windows 0.24 and openkal-freebsd 0.3.
 
 ## An image
 
@@ -405,7 +420,8 @@ macOS and FreeBSD; a console's control events on Windows) and waits for them on 
 waits it is in. The calls that wait are those that return only when another party acts or a time
 passes (`run/build.mcpp`): the operations `openkal.timeout` bounds and its own forms of them,
 `kal_task_wait`, `kal_task_join`, `kal_time_sleep`, `kal_stream_flush`, `kal_fs_open`,
-`kal_fs_lock`, `kal_net_connect`, `kal_net_connect_at` and `kal_datagram_send_to`. A request
+`kal_fs_lock`, `kal_conn_open`, `kal_conn_accept`, `kal_conn_send`, `kal_conn_recv` and
+`kal_datagram_send_to`. A request
 writes the lines to the runner's error stream, within a second where the implementation bounds a
 write:
 

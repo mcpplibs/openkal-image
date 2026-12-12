@@ -181,7 +181,7 @@ int enter(search& s, const void* bytes, unsigned long long size, const char* nam
     h.granularity = &granularity; h.resolve = &resolve;
     h.alloc = &allocate; h.free = &deallocate;
     h.find_needed = &find_needed; h.release_bytes = &release_needed;
-    h.reserve_at = (kal_exec_props() & KAL_EXEC_PROP_PLACE) ? &reserve_at : nullptr;
+    h.reserve_at = (kal_props(KAL_IFACE_EXEC) & KAL_EXEC_PROP_PLACE) ? &reserve_at : nullptr;
     h.seal = &seal;
     h.debugger = s.options ? s.options->debugger : 0;
     h.permanent = 1;

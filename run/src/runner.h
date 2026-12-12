@@ -79,13 +79,13 @@ int start_program(const kal_spawn* how, const char* path, kal_uintptr path_len,
 // openkal.space's names, each with a null address where the implementation
 // does not provide the interface (src/bindings.cpp).
 const binding* space_bindings(unsigned long& count);
-// openkal.space's word of properties and its binding where it is bound; zero
-// and null where it is not.
+// openkal.space's word of properties where it is bound; zero where it is not.
 kal_uintptr space_props();
-void* space_props_binding();
 // The word of interfaces an image is told: the implementation's that this
 // runner binds, and the loader's own (openkal.prof, openkal.debug; SPEC 12.3).
 kal_u64 own_interfaces();
+// An interface's properties as this runner answers an image's kal_props (openkal 0.27).
+kal_uintptr interface_props(kal_u64 iface);
 // THE IMPLEMENTATION'S openkal.prof AND openkal.debug, where it provides them
 // (src/prof.cpp, 0.6). Elsewhere the properties are empty, a request is
 // kal_err_not_supported and an address is named by the images alone.

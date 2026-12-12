@@ -5,3 +5,13 @@
 # cannot share a name in one package (`okld').
 [workspace]
 members = ["ld", "run", "tools", "bind"]
+
+# openkal 0.27 and the implementations written against it, at their converged
+# trees until they are released (the runner's defaults name the released ranges).
+[workspace.dependencies]
+openkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/converge", override = true }
+openkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/converge", override = true }
+openkal-macos = { git = "https://github.com/mcpplibs/openkal-macos.git", branch = "eco/converge", override = true }
+openkal-windows = { git = "https://github.com/mcpplibs/openkal-windows.git", branch = "eco/converge", override = true }
+openkal-freebsd = { git = "https://github.com/mcpplibs/openkal-freebsd.git", branch = "eco/converge", override = true }
+mcpplibs.os = { git = "https://github.com/mcpplibs/os.git", branch = "eco/converge", override = true }

@@ -57,7 +57,7 @@ void release(void* region, okld_size n, void*) { kal_exec_free(region, n); }
 // image anywhere and relocates it, as one that states no base is.
 void* reserve_at(void* at, okld_size n, void*) { return kal_exec_alloc_at(at, n); }
 bool placing() {
-    if (!(kal_exec_props() & KAL_EXEC_PROP_PLACE)) return false;
+    if (!(kal_props(KAL_IFACE_EXEC) & KAL_EXEC_PROP_PLACE)) return false;
     char v[4];
     const kal_intptr n = kal_env_var("OKRUN_PLACE", 11, v, sizeof v);
     return !(n == 1 && v[0] == '0');
@@ -170,7 +170,7 @@ void release_bytes(unsigned char* data, unsigned long long size, unsigned long l
 
 void release_file(file_bytes& f) {
     release_bytes(f.data, f.size, f.cap);
-    if (f.open) kal_fs_close_file(f.file);
+    if (f.open) kal_close(kal_handle{KAL_KIND_FILE, (f.file).h});
     f = {};
 }
 
@@ -200,22 +200,22 @@ bool map_all(kal_file f, file_bytes& out) {
 bool read_open(kal_file f, file_bytes& out, bool& no_memory) {
     no_memory = false;
     if (map_all(f, out)) return true;
-    const kal_stream s = kal_fs_stream(f);
+    const kal_stream s = kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h});
     for (;;) {
         if (out.size == out.cap) {
             const unsigned long long grown = out.cap ? out.cap * 2 : (1ull << 20);
             auto* d = static_cast<unsigned char*>(kal_alloc(grown, 16));
-            if (!d) { kal_fs_close_file(f); release_file(out); no_memory = true; return false; }
+            if (!d) { kal_close(kal_handle{KAL_KIND_FILE, (f).h}); release_file(out); no_memory = true; return false; }
             for (unsigned long long i = 0; i < out.size; ++i) d[i] = out.data[i];
             if (out.data) kal_free(out.data, out.cap, 16);
             out.data = d; out.cap = grown;
         }
         const kal_intptr got = kal_stream_read(s, out.data + out.size, out.cap - out.size);
-        if (got < 0) { kal_fs_close_file(f); release_file(out); return false; }
+        if (got < 0) { kal_close(kal_handle{KAL_KIND_FILE, (f).h}); release_file(out); return false; }
         if (got == 0) break;
         out.size += static_cast<unsigned long long>(got);
     }
-    kal_fs_close_file(f);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     return true;
 }
 
@@ -437,7 +437,7 @@ bool enter_path(kal_dir root, const char* rest, const char* const* below, unsign
         kal_dir next{};
         kal_fs_mkdir(d, part, p);
         if (kal_fs_open_dir(d, part, p, &next) != kal_ok) return false;
-        if (!(d.h == root.h)) kal_fs_close_dir(d);
+        if (!(d.h == root.h)) kal_close(kal_handle{KAL_KIND_DIR, (d).h});
         d = next;
         p = 0;
         return true;
@@ -541,8 +541,8 @@ bool memo_holds(const memo_place& m, const char* member) {
     kal_file f{};
     if (kal_fs_open(m.dir, name, length(name), KAL_OPEN_READ, &f) != kal_ok) return false;
     char have[96] = {};
-    const kal_intptr n = kal_stream_read(kal_fs_stream(f), have, sizeof have - 1);
-    kal_fs_close_file(f);
+    const kal_intptr n = kal_stream_read(kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h}), have, sizeof have - 1);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     const unsigned long want = length(m.stamp);
     return n == static_cast<kal_intptr>(want) && same_bytes(have, m.stamp, want);
 }
@@ -553,8 +553,8 @@ void memo_record(const memo_place& m, const char* member) {
     memo_name(m, member, name);
     kal_file f{};
     if (kal_fs_open(m.dir, name, length(name), KAL_OPEN_WRITE | KAL_OPEN_CREATE | KAL_OPEN_TRUNCATE, &f) != kal_ok) return;
-    kal_stream_write(kal_fs_stream(f), m.stamp, length(m.stamp));
-    kal_fs_close_file(f);
+    kal_stream_write(kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h}), m.stamp, length(m.stamp));
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
 }
 
 memo_place g_memo;
@@ -719,7 +719,7 @@ bool part_of(const file_bytes& f, const void* bytes, okld_size from, kal_u64& at
 
 int map_part(void* region, okld_size offset, okld_size size, const void* bytes, okld_size from, int asked,
              void* ctx) {
-    if (!(kal_exec_props() & KAL_EXEC_PROP_FILE)) return -1;
+    if (!(kal_props(KAL_IFACE_EXEC) & KAL_EXEC_PROP_FILE)) return -1;
     auto& s = *static_cast<search*>(ctx);
     const kal_uintptr how = ((asked & OKLD_MAP_EXECUTE) ? KAL_EXEC_MAP_EXECUTE : 0)
                           | ((asked & OKLD_MAP_PREFETCH) ? KAL_EXEC_MAP_PREFETCH : 0)
@@ -838,7 +838,7 @@ policy placement_policy() {
 struct owned_dir {
     kal_dir d{};
     bool own = false;
-    ~owned_dir() { if (own) kal_fs_close_dir(d); }
+    ~owned_dir() { if (own) kal_close(kal_handle{KAL_KIND_DIR, (d).h}); }
 };
 
 bool cache_directory(owned_dir& out) {
@@ -853,8 +853,8 @@ bool cache_directory(owned_dir& out) {
 kal_intptr read_small(kal_dir dir, const char* name, char* out, unsigned long cap) {
     kal_file f{};
     if (kal_fs_open(dir, name, length(name), KAL_OPEN_READ, &f) != kal_ok) return -1;
-    const kal_intptr n = kal_stream_read(kal_fs_stream(f), out, cap - 1);
-    kal_fs_close_file(f);
+    const kal_intptr n = kal_stream_read(kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h}), out, cap - 1);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     if (n >= 0) out[n] = 0;
     return n;
 }
@@ -877,11 +877,11 @@ bool write_whole(kal_dir dir, const char* name, const void* bytes, unsigned long
     const auto* b = static_cast<const unsigned char*>(bytes);
     unsigned long long done = 0;
     while (done < n) {
-        const kal_intptr w = kal_stream_write(kal_fs_stream(f), b + done, n - done);
+        const kal_intptr w = kal_stream_write(kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h}), b + done, n - done);
         if (w <= 0) break;
         done += static_cast<unsigned long long>(w);
     }
-    kal_fs_close_file(f);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     if (done != n || kal_fs_rename(dir, temp, length(temp), dir, name, length(name)) != kal_ok) {
         kal_fs_remove(dir, temp, length(temp));
         return false;
@@ -921,7 +921,7 @@ const void* expanded_member(search& s, const okld_zip_member& m, const char* mem
         kal_file f{};
         if (kal_fs_open(dir.d, name, length(name), KAL_OPEN_READ, &f) != kal_ok) return false;
         file_bytes fb;
-        if (!map_all(f, fb)) { kal_fs_close_file(f); return false; }
+        if (!map_all(f, fb)) { kal_close(kal_handle{KAL_KIND_FILE, (f).h}); return false; }
         if (fb.size != m.original) { release_file(fb); return false; }
         s.needed[k] = fb;
         return true;
@@ -1110,7 +1110,7 @@ bool map_prepared(const local_place& lp, const char* suffix, file_bytes& out, ok
     kal_file f{};
     if (kal_fs_open(lp.dir.d, name, length(name), KAL_OPEN_READ, &f) != kal_ok) return false;
     file_bytes fb;
-    if (!map_all(f, fb)) { kal_fs_close_file(f); return false; }
+    if (!map_all(f, fb)) { kal_close(kal_handle{KAL_KIND_FILE, (f).h}); return false; }
     okld_prepared_block none[1];
     if (okld_prepared(fb.data, fb.size, &info, none, 0) != 0 || info.base != lp.base
         || !same_bytes(info.digest, lp.digest, 32) || !accept(info, lp)) {
@@ -1289,7 +1289,7 @@ bool start_again(const char* value, kal_process& out) {
     text(mine, sizeof mine) << "OKRUN_SNAPSHOT=" << value;
     envp[envc] = mine;
     envl[envc++] = length(mine);
-    const kal_uintptr quiet = (kal_process_props() & KAL_PROCESS_PROP_NULL_STREAMS)
+    const kal_uintptr quiet = (kal_props(KAL_IFACE_PROCESS) & KAL_PROCESS_PROP_NULL_STREAMS)
         ? (KAL_SPAWN_NULL_IN | KAL_SPAWN_NULL_OUT | KAL_SPAWN_NULL_ERR) : 0;
     const kal_spawn how{ at, work, nullptr, nullptr, 0, quiet };
     return kal_process_spawn(&how, rest, length(rest), argv, argl, argc, envp, envl, envc, nullptr, &out) == kal_ok;
@@ -1305,12 +1305,12 @@ void start_making(const local_place& lp) {
     kal_file f{};
     if (kal_fs_open(lp.dir.d, name, length(name), KAL_OPEN_WRITE | KAL_OPEN_CREATE | KAL_OPEN_EXCLUSIVE, &f) != kal_ok)
         return;
-    kal_fs_close_file(f);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     kal_process p{};
     if (!start_again("start", p)) return;
     int status = 0, terminated = 0;
     kal_process_wait(p, &status, &terminated);
-    kal_process_close(p);
+    kal_close(kal_handle{KAL_KIND_PROCESS, (p).h});
 }
 
 using image_function = void (OKRUN_IMAGE_ABI*)(void);
@@ -1599,7 +1599,7 @@ void make_room(const local_place& lp, kal_u64 bytes) {
 void start_maker_and_end() {
     if (snapshot_mode() != snapshotting::start) return;
     kal_process p{};
-    if (start_again("make", p)) kal_process_close(p);
+    if (start_again("make", p)) kal_close(kal_handle{KAL_KIND_PROCESS, (p).h});
     kal_exit(0);
 }
 
@@ -1963,7 +1963,7 @@ int start_program(const kal_spawn* how, const char* path, kal_uintptr path_len,
     unsigned char magic[4] = {};
     const bool archive = kal_fs_read_at(f, magic, 4, 0) == 4 && magic[0] == 'P' && magic[1] == 'K'
                          && magic[2] == 3 && magic[3] == 4;
-    if (!archive && !is_image_file(f)) { kal_fs_close_file(f); return as_given(); }
+    if (!archive && !is_image_file(f)) { kal_close(kal_handle{KAL_KIND_FILE, (f).h}); return as_given(); }
     file_bytes bytes;
     bool no_memory = false;
     if (!read_open(f, bytes, no_memory)) return no_memory ? kal_err_no_memory : kal_err_io;

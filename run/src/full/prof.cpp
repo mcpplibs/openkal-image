@@ -245,7 +245,7 @@ bool reread(image_record& r, void*& region, kal_uintptr& region_len, const void*
     const kal_u64 aligned = r.offset & ~(KAL_MAP_ALIGNMENT - 1);
     region_len = static_cast<kal_uintptr>(r.offset - aligned + r.size);
     const int e = kal_map_file(f, aligned, region_len, 0, &region);
-    kal_fs_close_file(f);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     if (e != kal_ok) { region = nullptr; return false; }
     bytes = static_cast<const unsigned char*>(region) + (r.offset - aligned);
     return true;
@@ -308,8 +308,8 @@ bool write_file(const char* path, const out_buffer& b) {
     kal_file f{};
     if (kal_fs_open(dir, rest, length(rest), KAL_OPEN_WRITE | KAL_OPEN_CREATE | KAL_OPEN_TRUNCATE, &f) != kal_ok)
         return false;
-    const kal_intptr w = kal_stream_write(kal_fs_stream(f), b.data, b.used);
-    kal_fs_close_file(f);
+    const kal_intptr w = kal_stream_write(kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h}), b.data, b.used);
+    kal_close(kal_handle{KAL_KIND_FILE, (f).h});
     return w == static_cast<kal_intptr>(b.used);
 }
 
@@ -319,7 +319,7 @@ kal_u64 own_id() {
     kal_program_info info{};
     info.self_size = sizeof info;
     kal_process_info(self, KAL_PINFO_ID, &info);
-    kal_process_close(self);
+    kal_close(kal_handle{KAL_KIND_PROCESS, (self).h});
     return info.id;
 }
 
@@ -358,8 +358,8 @@ void write_perf_map(image_record& r, const void* bytes, kal_u64 size) {
     if (locate_path(path, dir, rest)) {
         kal_file f{};
         if (kal_fs_open(dir, rest, length(rest), KAL_OPEN_WRITE | KAL_OPEN_CREATE | KAL_OPEN_APPEND, &f) == kal_ok) {
-            kal_stream_write(kal_fs_stream(f), b.data, b.used);
-            kal_fs_close_file(f);
+            kal_stream_write(kal_stream_of(kal_handle{KAL_KIND_FILE, (f).h}), b.data, b.used);
+            kal_close(kal_handle{KAL_KIND_FILE, (f).h});
         }
     }
     b.release();
@@ -378,7 +378,7 @@ kal_u64 faults_now() {
     kal_program_info info{};
     info.self_size = sizeof info;
     const int e = kal_process_info(self, KAL_PINFO_FAULTS, &info);
-    kal_process_close(self);
+    kal_close(kal_handle{KAL_KIND_PROCESS, (self).h});
     return e == kal_ok && (info.present & KAL_PINFO_FAULTS) ? info.faults_minor + info.faults_major : 0;
 }
 

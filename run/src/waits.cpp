@@ -101,7 +101,7 @@ kal_u64 this_program() {
     kal_program_info info{};
     info.self_size = sizeof info;
     const int rc = kal_process_info(self, KAL_PINFO_ID, &info);
-    kal_process_close(self);
+    kal_close(kal_handle{KAL_KIND_PROCESS, (self).h});
     return rc == kal_ok && (info.present & KAL_PINFO_ID) ? info.id : 0;
 }
 

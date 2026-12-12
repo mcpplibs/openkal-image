@@ -84,7 +84,7 @@ jobs:
             # The declarations are compiled from the public specification the
             # tools resolved: any patch of its minor version (openkal clause 8),
             # 0.26 since 0.7.0.
-            spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.*/include/openkal/process.h' -type f | sort -V | tail -1)
+            spec=$(find "$HOME/.mcpp" -path '*/include/openkal/conn.h' -type f | head -1); spec="${spec%conn.h}process.h"   # openkal 0.27's headers (conn.h is 0.27's)
             test -n "$spec"
             CPATH="${spec%/openkal/process.h}" bash examples/build-image.sh "$arch" "out/$arch/process-unit.oke" examples/process-unit/app.c
             bash examples/build-image.sh "$arch" "out/$arch/liboktwice.okso" examples/needed/lib.c
@@ -92,18 +92,18 @@ jobs:
             # A weak import requires no interface (SPEC 12.4).
             req=$(bash examples/build-image.sh "$arch" "out/$arch/weak.oke" examples/weak/app.c | grep 'requires')
             echo "$req"
-            grep -q 'openkal.stream' <<<"$req" && ! grep -q 'openkal.net' <<<"$req" \
+            grep -q 'openkal.stream' <<<"$req" && ! grep -q 'openkal.conn' <<<"$req" \
               || { echo "::error::a weak import made the image require its interface"; exit 1; }
             # The secret store, imported weakly (0.7.4, openkal 0.26.2).
             req=$(bash examples/build-image.sh "$arch" "out/$arch/secret.oke" examples/secret/app.c | grep 'requires')
             echo "$req"
             ! grep -q 'openkal.secret' <<<"$req" \
               || { echo "::error::the secret store's weak imports made the image require it"; exit 1; }
-            # A channel that carries handles, imported weakly (0.7.6, openkal 0.26.3).
-            req=$(bash examples/build-image.sh "$arch" "out/$arch/channel.oke" examples/channel/app.c | grep 'requires')
+            # A connection that carries handles, imported weakly (0.8.0, openkal 0.27).
+            req=$(bash examples/build-image.sh "$arch" "out/$arch/conn.oke" examples/conn/app.c | grep 'requires')
             echo "$req"
-            ! grep -q 'openkal.channel' <<<"$req" \
-              || { echo "::error::a channel's weak imports made the image require it"; exit 1; }
+            ! grep -q 'openkal.conn' <<<"$req" \
+              || { echo "::error::a connection's weak imports made the image require it"; exit 1; }
             # An operation a patch added to an interface, imported weakly (0.7.7,
             # openkal 0.26.3's kal_process_job_foreground).
             bash examples/build-image.sh "$arch" "out/$arch/later.oke" examples/later/app.c
@@ -398,39 +398,28 @@ jobs:
           echo "$out"
           test "$out" = 'secret: round trip' || { echo "::error::the secret store through the runner: $out"; exit 1; }
           echo "  ok  a secret is put, read back and removed through the runner"
-      # A CHANNEL THAT CARRIES HANDLES, THROUGH THE RUNNER (0.7.6, openkal
-      # 0.26.3): bound where the implementation provides it, as every system's
-      # default does; a channel sent on a channel answers its peer.
-      - name: A channel, through the runner (0.7.6)
+      # A CONNECTION THAT CARRIES HANDLES, THROUGH THE RUNNER (0.8.0, openkal
+      # 0.27; the channel of 0.7.6): bound where the implementation provides it,
+      # as every system's default does; a connection sent on a connection answers
+      # its peer.
+      - name: A connection, through the runner (0.8.0)
         run: |
           set -euo pipefail
-          out=$("$OKRUN" "out/${{ matrix.arch }}/channel.oke" | tr -d '\r')
+          out=$("$OKRUN" "out/${{ matrix.arch }}/conn.oke" | tr -d '\r')
           echo "$out"
-          test "$out" = 'channel: round trip' || { echo "::error::a channel through the runner: $out"; exit 1; }
-          echo "  ok  a channel is carried on a channel through the runner"
+          test "$out" = 'conn: round trip' || { echo "::error::a connection through the runner: $out"; exit 1; }
+          echo "  ok  a connection is carried on a connection through the runner"
       # AN OPERATION A PATCH ADDED TO AN INTERFACE (0.7.7, openkal clause 8):
-      # bound where the implementation defines it, as every system's default does;
-      # over an implementation of an earlier patch, which provides the interface
-      # without it and conforms, the runner links and answers kal_err_not_supported
-      # (7). openkal-linux 0.27.4 implements openkal 0.26.2: a runner built over it
-      # here, then the one under test put back.
-      - name: An operation a patch added, over an implementation of an earlier patch (0.7.7)
+      # bound where the implementation defines it. openkal 0.27 is a minor version
+      # every implementation is written against whole, so none is of an earlier
+      # patch now and the runner binds the name as any other; the step that built
+      # a runner over one returns with the next patch that adds an operation.
+      - name: An operation a patch added (0.7.7)
         run: |
           set -euo pipefail
-          a='${{ matrix.arch }}'
-          out=$("$OKRUN" "out/$a/later.oke" | tr -d '\r')
+          out=$("$OKRUN" "out/${{ matrix.arch }}/later.oke" | tr -d '\r')
           echo "$out"
           grep -q '^later: answered ' <<<"$out" || { echo "::error::an operation a patch added was not bound: $out"; exit 1; }
-          [ "$RUNNER_OS" = Linux ] || exit 0
-          cp "$OKRUN" "$RUNNER_TEMP/okrun.keep"
-          cp mcpp.toml "$RUNNER_TEMP/mcpp.toml.keep"
-          trap 'cp "$RUNNER_TEMP/mcpp.toml.keep" mcpp.toml; cp "$RUNNER_TEMP/okrun.keep" "$OKRUN"' EXIT
-          printf '\n[workspace.dependencies]\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", tag = "0.27.4", override = true }\n' >> mcpp.toml
-          (cd tools && mcpp build --release)
-          out=$("$OKRUN" "out/$a/later.oke" | tr -d '\r')
-          echo "$out"
-          test "$out" = 'later: answered 7' || { echo "::error::over an implementation of an earlier patch: $out"; exit 1; }
-          echo "  ok  the runner links over an implementation of an earlier patch and refuses what it lacks"
       # WHAT A C LIBRARY READS OF THE NETWORK, THROUGH THE RUNNER (0.7.5): the
       # name servers in /etc/resolv.conf and a bundle of roots, each beneath the
       # supplied directory whose name is the longest prefix of the name --- the
@@ -488,7 +477,7 @@ jobs:
           test "$fp" = "fp: the convention's at the entry, the convention's in a context" || { echo "::error::the image's floating-point state: $fp"; exit 1; }
           w=$("$OKRUN" "out/$a/weak.oke" | tr -d '\r')
           echo "$w"
-          grep -q "weak: openkal.net bound" <<<"$w" || { echo "::error::a weak import the implementation provides was not bound"; exit 1; }
+          grep -q "weak: openkal.conn bound" <<<"$w" || { echo "::error::a weak import the implementation provides was not bound"; exit 1; }
           # A MEASUREMENT AND THE NAME OF AN ADDRESS (0.2). Unmeasured, the
           # image is told so and the loader names its function; measured, the
           # report holds its calls, its counter and its phase.
@@ -724,11 +713,12 @@ jobs:
           (cd tools && mcpp build --release)
           echo "OKLD=$(find "$PWD/target" -path '*bin*' -name okld -type f | head -1)" >> "$GITHUB_ENV"
           printf '\n[target.i686-linux-musl]\nplatform = "openkal-platform@0.31.2"\ntoolchain = "%s"\n' "$LLVM" >> tools/mcpp.toml
-          # 0.7.6 names openkal 0.26.3 and openkal-linux 0.27.5 (openkal.channel),
-          # which the row's group (0.31.2) does not hold. A group binds every version
-          # taken from the index, and not a development tree: the two are their
-          # tagged trees, overriding for every member of the workspace.
-          printf '\n[workspace.dependencies]\nopenkal = { git = "https://github.com/mcpplibs/openkal.git", tag = "0.26.3", override = true }\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", tag = "0.27.5", override = true }\n' >> mcpp.toml
+          # 0.8.0 names openkal 0.27, which the row's group (0.31.2) does not hold. A
+          # group binds every version taken from the index, and not a development
+          # tree: openkal, the implementation and the C library are their converged
+          # trees, overriding for every member of the workspace, until a platform
+          # release holds them.
+          printf '\n[workspace.dependencies]\nopenkal = { git = "https://github.com/mcpplibs/openkal.git", branch = "eco/converge", override = true }\nopenkal-linux = { git = "https://github.com/mcpplibs/openkal-linux.git", branch = "eco/converge", override = true }\nopenkal-musl = { git = "https://github.com/mcpplibs/openkal-musl.git", branch = "eco/converge", override = true }\n' >> mcpp.toml
           (cd tools && mcpp build --release --target i686-linux-musl)
           okrun=$(find "$PWD/target/i686-linux-musl" -path '*bin*' -name okrun -type f | head -1)
           file "$okrun"
@@ -738,7 +728,7 @@ jobs:
         run: |
           bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
           export CLANG="$bin/clang" LLD="$bin/ld.lld"
-          spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.*/include/openkal/process.h' -type f | sort -V | tail -1)
+          spec=$(find "$HOME/.mcpp" -path '*/include/openkal/conn.h' -type f | head -1); spec="${spec%conn.h}process.h"   # openkal 0.27's headers (conn.h is 0.27's)
           test -n "$spec"
           mkdir -p out/i686
           bash examples/build-image.sh i686 out/i686/exits.oke examples/exits/app.c
@@ -755,10 +745,10 @@ jobs:
           set -euo pipefail
           bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
           export CLANG="$bin/clang" LLD="$bin/ld.lld"
-          bash examples/build-image.sh i686 out/i686/channel.oke examples/channel/app.c
-          out=$("$OKRUN32" out/i686/channel.oke | tr -d '\r')
+          bash examples/build-image.sh i686 out/i686/conn.oke examples/conn/app.c
+          out=$("$OKRUN32" out/i686/conn.oke | tr -d '\r')
           echo "$out"
-          test "$out" = 'channel: round trip' || { echo "::error::a channel through the i386 runner: $out"; exit 1; }
+          test "$out" = 'conn: round trip' || { echo "::error::a connection through the i386 runner: $out"; exit 1; }
           echo "  ok  a channel is carried on a channel through the i386 runner"
       # THE SECRET STORE THROUGH THE i386 RUNNER (0.7.4): the five names bound in
       # i386's convention, over openkal-linux's Secret Service client built for
@@ -769,7 +759,7 @@ jobs:
           set -euo pipefail
           bin="$HOME/.mcpp/registry/data/xpkgs/xim-x-llvm/23.1.3/bin"
           export CLANG="$bin/clang" LLD="$bin/ld.lld"
-          spec=$(find "$HOME/.mcpp" -path '*openkal*0.26.*/include/openkal/secret.h' -type f | sort -V | tail -1)
+          spec=$(find "$HOME/.mcpp" -path '*/include/openkal/conn.h' -type f | head -1); spec="${spec%conn.h}secret.h"   # openkal 0.27's headers (conn.h is 0.27's)
           test -n "$spec"
           CPATH="${spec%/openkal/secret.h}" bash examples/build-image.sh i686 out/i686/secret.oke examples/secret/app.c
           sudo apt-get update -qq > /dev/null
